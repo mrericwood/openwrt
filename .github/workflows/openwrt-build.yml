@@ -63,12 +63,11 @@ jobs:
       - name: Clone Third-Party Plugins
         run: |
           cd build_dir/package
-          rm -rf luci-theme-argon openwrt-passwall-packages openwrt-passwall OpenClash luci-app-cloudflared
+          rm -rf luci-theme-argon openwrt-passwall-packages openwrt-passwall OpenClash
           git clone --depth 1 https://github.com/jerrykuku/luci-theme-argon.git luci-theme-argon
           git clone --depth 1 https://github.com/Openwrt-Passwall/openwrt-passwall-packages.git openwrt-passwall-packages
           git clone --depth 1 https://github.com/Openwrt-Passwall/openwrt-passwall.git openwrt-passwall
           git clone --depth 1 https://github.com/vernesong/OpenClash.git OpenClash
-          git clone --depth 1 https://github.com/Lancenas/luci-app-cloudflared.git luci-app-cloudflared || true
 
       - name: Update and Install Feeds
         run: |
@@ -121,9 +120,6 @@ jobs:
           # CONFIG_PACKAGE_rust is not set
           CONFIG_PACKAGE_luci-app-openclash=y
           CONFIG_PACKAGE_luci-app-ttyd=y
-          CONFIG_PACKAGE_tailscale=y
-          CONFIG_PACKAGE_cloudflared=y
-          CONFIG_PACKAGE_luci-app-cloudflared=y
           CONFIG_PACKAGE_luci-app-sqm=y
           EOF
 
@@ -151,15 +147,7 @@ jobs:
         run: |
           cd build_dir
           make defconfig
-          grep -E "VMDK|ROOTFS_PARTSIZE|passwall|Xray|SingBox|cloudflared|tailscale" .config || true
-
-          if [ -d package/luci-app-cloudflared ]; then
-            find package/luci-app-cloudflared -path "*/etc/config/cloudflared" -delete || true
-            find package/luci-app-cloudflared -path "*/etc/init.d/cloudflared" -delete || true
-            find package/luci-app-cloudflared -name "Makefile" -exec sed -i \
-              -e '/etc\/config\/cloudflared/d' \
-              -e '/etc\/init\.d\/cloudflared/d' {} +
-          fi
+          grep -E "VMDK|ROOTFS_PARTSIZE|passwall|Xray|SingBox" .config || true
 
           if [ -d feeds/packages/lang/rust ]; then
             find feeds/packages/lang/rust -type f -exec sed -i -E 's/(download-ci-llvm[[:space:]]*=[[:space:]]*)(true|false|"if-unchanged")/\1false/g' {} +
