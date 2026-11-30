@@ -81,6 +81,7 @@ func main() {
 	prevCounters := make(map[string]uint64)
 	activeThrottles := make(map[string]uint32)
 	var nextMark uint32 = 100
+	lastRuleSig := ruleSignature(rules)
 
 	ticker := time.NewTicker(pollInterval)
 	defer ticker.Stop()
@@ -101,6 +102,24 @@ func main() {
 			globalCfg, rules = loadUCIConfig()
 			if !globalCfg.Enabled {
 				continue
+			}
+
+			if sig := ruleSignature(rules); sig != lastRuleSig {
+				initNftables(rules)
+				lastRuleSig = sig
+				prevCounters = make(map[string]uint64)
+				for ip, mark := range activeThrottles {
+					for _, r := range rules {
+						if r.IP == ip {
+							limit := r.LimitRateKbps
+							if limit <= 0 {
+								limit = globalCfg.DefaultLimitKbps
+							}
+							applyThrottle(globalCfg, ip, mark, limit)
+							break
+						}
+					}
+				}
 			}
 
 			counters := readNftCounters()
@@ -205,6 +224,15 @@ func loadUCIConfig() (GlobalConfig, []Rule) {
 		key := parts[0]
 		val := strings.Trim(parts[1], "'\"")
 
+		if val == "rule" && strings.HasPrefix(key, "ip-qos.") && strings.Count(key, ".") == 1 {
+			sec := strings.TrimPrefix(key, "ip-qos.")
+			if _, exists := ruleMap[sec]; !exists {
+				ruleMap[sec] = &Rule{}
+				ruleOrder = append(ruleOrder, sec)
+			}
+			continue
+		}
+
 		switch key {
 		case "ip-qos.global.enabled":
 			cfg.Enabled = val == "1"
@@ -217,32 +245,28 @@ func loadUCIConfig() (GlobalConfig, []Rule) {
 				cfg.DefaultLimitKbps = v
 			}
 		default:
-			// 解析 ip-qos.@rule[0].ip 等字段
-			if strings.HasPrefix(key, "ip-qos.@rule[") {
-				dotIdx := strings.Index(key, "].")
-				if dotIdx == -1 {
-					continue
-				}
-				sec := key[:dotIdx+1]
-				field := key[dotIdx+2:]
-				r, exists := ruleMap[sec]
-				if !exists {
-					r = &Rule{}
-					ruleMap[sec] = r
-					ruleOrder = append(ruleOrder, sec)
-				}
-				switch field {
-				case "ip":
-					r.IP = val
-				case "max_rate_kbps":
-					r.MaxRateKbps, _ = strconv.ParseInt(val, 10, 64)
-				case "daily_quota_mb":
-					r.DailyQuotaMB, _ = strconv.ParseInt(val, 10, 64)
-				case "monthly_quota_mb":
-					r.MonthlyQuotaMB, _ = strconv.ParseInt(val, 10, 64)
-				case "limit_rate_kbps":
-					r.LimitRateKbps, _ = strconv.ParseInt(val, 10, 64)
-				}
+			trimmed := strings.TrimPrefix(key, "ip-qos.")
+			dotIdx := strings.Index(trimmed, ".")
+			if dotIdx == -1 {
+				continue
+			}
+			sec := trimmed[:dotIdx]
+			field := trimmed[dotIdx+1:]
+			r, exists := ruleMap[sec]
+			if !exists {
+				continue
+			}
+			switch field {
+			case "ip":
+				r.IP = val
+			case "max_rate_kbps":
+				r.MaxRateKbps, _ = strconv.ParseInt(val, 10, 64)
+			case "daily_quota_mb":
+				r.DailyQuotaMB, _ = strconv.ParseInt(val, 10, 64)
+			case "monthly_quota_mb":
+				r.MonthlyQuotaMB, _ = strconv.ParseInt(val, 10, 64)
+			case "limit_rate_kbps":
+				r.LimitRateKbps, _ = strconv.ParseInt(val, 10, 64)
 			}
 		}
 	}
@@ -254,6 +278,14 @@ func loadUCIConfig() (GlobalConfig, []Rule) {
 		}
 	}
 	return cfg, rules
+}
+
+func ruleSignature(rules []Rule) string {
+	var ips []string
+	for _, r := range rules {
+		ips = append(ips, r.IP)
+	}
+	return strings.Join(ips, ",")
 }
 
 func initNftables(rules []Rule) {
