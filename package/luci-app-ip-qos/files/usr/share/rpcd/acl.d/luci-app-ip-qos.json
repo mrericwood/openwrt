@@ -1,0 +1,17 @@
+{
+	"luci-app-ip-qos": {
+		"description": "Grant UCI and ubus access for luci-app-ip-qos",
+		"read": {
+			"ubus": {
+				"ip-qos": [ "status" ]
+			},
+			"uci": [ "ip-qos" ]
+		},
+		"write": {
+			"ubus": {
+				"ip-qos": [ "reset" ]
+			},
+			"uci": [ "ip-qos" ]
+		}
+	}
+}

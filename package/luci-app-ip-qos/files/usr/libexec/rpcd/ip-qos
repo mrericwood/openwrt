@@ -1,0 +1,27 @@
+#!/bin/sh
+
+. /usr/share/libubox/jshn.sh
+
+case "$1" in
+	list)
+		echo '{"status":{},"reset":{"ip":"String"}}'
+		;;
+	call)
+		case "$2" in
+			status)
+				if [ -f /tmp/ip-qos-status.json ]; then
+					cat /tmp/ip-qos-status.json
+				else
+					echo '{}'
+				fi
+				;;
+			reset)
+				read -r input
+				json_load "$input"
+				json_get_var ip ip
+				# TODO: 通知 ip-qosd 重置指定 IP 配额并解除限速
+				echo '{"result":"ok"}'
+				;;
+		esac
+		;;
+esac

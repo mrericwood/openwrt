@@ -1,0 +1,12 @@
+config global 'global'
+	option enabled '1'
+	option lan_iface 'br-lan'
+	option wan_iface 'eth1'
+	option default_limit_kbps '512'
+
+config rule
+	option ip '192.168.1.100'
+	option max_rate_kbps '0'
+	option daily_quota_mb '2048'
+	option monthly_quota_mb '0'
+	option limit_rate_kbps '256'
