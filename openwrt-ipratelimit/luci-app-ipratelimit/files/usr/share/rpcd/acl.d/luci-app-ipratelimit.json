@@ -1,0 +1,17 @@
+{
+	"luci-app-ipratelimit": {
+		"description": "Grant access to IP Rate Limit monitoring, settings, and history logs",
+		"read": {
+			"ubus": {
+				"ipratelimit": [ "status", "get_logs" ]
+			},
+			"uci": [ "ipratelimit" ]
+		},
+		"write": {
+			"ubus": {
+				"ipratelimit": [ "set_manual", "release", "clear_logs", "reload" ]
+			},
+			"uci": [ "ipratelimit" ]
+		}
+	}
+}

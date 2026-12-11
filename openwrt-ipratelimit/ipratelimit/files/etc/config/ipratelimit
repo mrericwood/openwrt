@@ -1,0 +1,46 @@
+# OpenWrt IP Rate Limit configuration (/etc/config/ipratelimit)
+
+config global 'global'
+	# 1=enable daemon, 0=disable
+	option enabled '1'
+	# LAN bridge interface name
+	option lan_ifname 'br-lan'
+	# Logical WAN interface name in UCI/ubus (e.g. 'wan')
+	option wan_ifname 'wan'
+	# Sampling interval in seconds [1..10]
+	option sample_interval '2'
+	# Continuous over-threshold duration in seconds before auto-limiting [10..86400]
+	option detect_duration '300'
+	# Grace period in seconds for brief drops during detection [0..60]
+	option grace_seconds '10'
+	# Upload threshold in Kbps (0=disable upload monitoring)
+	option up_threshold '10240'
+	# Download threshold in Kbps (0=disable download monitoring)
+	option down_threshold '51200'
+	# Auto-limit upload rate in Kbps
+	option auto_limit_up '1024'
+	# Auto-limit download rate in Kbps
+	option auto_limit_down '2048'
+	# Auto-limit penalty duration in seconds (default 24h)
+	option penalty_duration '86400'
+	# 0=limit only the exceeding direction, 1=limit both directions
+	option limit_both_dirs '0'
+	# 1=flush existing conntrack entries when limiting (for flow offload)
+	option clear_conntrack '1'
+
+# Whitelist examples (supports IPv4, CIDR, or MAC)
+# config whitelist
+# 	option target '192.168.1.10'
+# 	option comment 'NAS'
+#
+# config whitelist
+# 	option target 'AA:BB:CC:DD:EE:FF'
+# 	option comment 'Router Admin'
+
+# Static manual rate-limit rule example
+# config manual_rule
+# 	option ip '192.168.1.105'
+# 	option up_limit '512'
+# 	option down_limit '1024'
+# 	option expire_at '0'
+# 	option comment 'Guest device'

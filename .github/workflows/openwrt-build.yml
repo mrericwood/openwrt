@@ -63,11 +63,13 @@ jobs:
       - name: Clone Third-Party Plugins
         run: |
           cd build_dir/package
-          rm -rf luci-theme-argon openwrt-passwall-packages openwrt-passwall OpenClash
+          rm -rf luci-theme-argon openwrt-passwall-packages openwrt-passwall OpenClash ipratelimit luci-app-ipratelimit
           git clone --depth 1 https://github.com/jerrykuku/luci-theme-argon.git luci-theme-argon
           git clone --depth 1 https://github.com/Openwrt-Passwall/openwrt-passwall-packages.git openwrt-passwall-packages
           git clone --depth 1 https://github.com/Openwrt-Passwall/openwrt-passwall.git openwrt-passwall
           git clone --depth 1 https://github.com/vernesong/OpenClash.git OpenClash
+          cp -r "${GITHUB_WORKSPACE}/openwrt-ipratelimit/ipratelimit" ipratelimit
+          cp -r "${GITHUB_WORKSPACE}/openwrt-ipratelimit/luci-app-ipratelimit" luci-app-ipratelimit
           
 
       - name: Update and Install Feeds
@@ -122,6 +124,8 @@ jobs:
           CONFIG_PACKAGE_luci-app-openclash=y
           CONFIG_PACKAGE_luci-app-ttyd=y
           CONFIG_PACKAGE_luci-app-sqm=y
+          CONFIG_PACKAGE_ipratelimit=y
+          CONFIG_PACKAGE_luci-app-ipratelimit=y
           
           EOF
 
@@ -149,7 +153,7 @@ jobs:
         run: |
           cd build_dir
           make defconfig
-          grep -E "VMDK|ROOTFS_PARTSIZE|passwall|Xray|SingBox" .config || true
+          grep -E "VMDK|ROOTFS_PARTSIZE|passwall|Xray|SingBox|ipratelimit" .config || true
 
           if [ -d feeds/packages/lang/rust ]; then
             find feeds/packages/lang/rust -type f -exec sed -i -E 's/(download-ci-llvm[[:space:]]*=[[:space:]]*)(true|false|"if-unchanged")/\1false/g' {} +
@@ -184,7 +188,7 @@ jobs:
           fi
 
           cp -f "${GZ_FILE}" "${OUT_DIR}/openwrt-x86-64-generic-ext4-combined.vmdk.gz"
-          find bin/packages -type f \( -name "*luci-app-ip-qos*.apk" -o -name "*luci-app-ip-qos*.ipk" \) -exec cp -f {} "${OUT_DIR}/" \; || true
+          find bin/packages -type f \( -name "*ipratelimit*.apk" -o -name "*ipratelimit*.ipk" -o -name "*luci-app-ip-qos*.apk" -o -name "*luci-app-ip-qos*.ipk" \) -exec cp -f {} "${OUT_DIR}/" \; || true
           echo "=== Final release file ==="
           ls -lh "${OUT_DIR}/"
 

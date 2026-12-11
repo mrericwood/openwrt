@@ -1,0 +1,199 @@
+#!/usr/bin/env ucode
+// ipratelimitd - OpenWrt 25.12 per-IP bandwidth monitor & rate-limit daemon.
+
+import * as ctrl_mod from '../share/ipratelimit/daemon_ctrl.uc';
+import * as sys_adapter from '../share/ipratelimit/sys_adapter.uc';
+
+function has_arg(flag) {
+	for (let a in (ARGV ?? [])) {
+		if (a == flag)
+			return true;
+	}
+	return false;
+}
+
+function is_lib_only() {
+	let env_flag = getenv('IPRATELIMIT_LIB_ONLY');
+	if (env_flag == '1' || env_flag == 'true')
+		return true;
+	if (sourcepath(2) != null)
+		return true;
+	if (has_arg('--lib-only'))
+		return true;
+	return false;
+}
+
+function run_daemon() {
+	let uloop = require('uloop');
+	let ubus = require('ubus');
+
+	uloop.init();
+
+	let sys = sys_adapter.create();
+	let ctrl = ctrl_mod.create_controller(sys, {});
+	let start_res = ctrl.start();
+
+	let interval_ms = (start_res.sample_interval ?? 2) * 1000;
+	let timer = null;
+	let shutting_down = false;
+	let conn = null;
+	let ubus_obj = null;
+
+	function on_tick() {
+		if (shutting_down)
+			return;
+		ctrl.step_tick();
+		if (ctrl.is_running() && timer)
+			timer.set(interval_ms);
+	}
+
+	function sync_timer() {
+		if (shutting_down)
+			return;
+		if (ctrl.is_running()) {
+			let c = ctrl.get_config();
+			interval_ms = ((c && c.sample_interval) ? c.sample_interval : 2) * 1000;
+			if (timer)
+				timer.set(interval_ms);
+			else
+				timer = uloop.timer(interval_ms, on_tick);
+		} else if (timer) {
+			timer.cancel();
+			timer = null;
+		}
+	}
+
+	function do_shutdown() {
+		if (shutting_down)
+			return;
+		shutting_down = true;
+
+		if (timer) {
+			timer.cancel();
+			timer = null;
+		}
+
+		ctrl.shutdown();
+
+		if (ubus_obj && type(ubus_obj.remove) == 'function') {
+			try {
+				ubus_obj.remove();
+			} catch (e) {}
+			ubus_obj = null;
+		}
+		if (conn && type(conn.disconnect) == 'function') {
+			try {
+				conn.disconnect();
+			} catch (e) {}
+			conn = null;
+		}
+
+		uloop.end();
+	}
+
+	function do_reload() {
+		if (shutting_down)
+			return;
+		ctrl.handle_reload();
+		sync_timer();
+	}
+
+	conn = ubus.connect();
+	if (!conn) {
+		sys.log_syslog('err', 'ipratelimitd: failed to connect to ubus');
+		ctrl.shutdown();
+		uloop.done();
+		exit(1);
+	}
+
+	ubus_obj = conn.publish('ipratelimit', {
+		status: {
+			call: function(req) {
+				req.reply(ctrl.handle_ubus('status', req.args ?? {}));
+				return 0;
+			},
+			args: {}
+		},
+		set_manual: {
+			call: function(req) {
+				req.reply(ctrl.handle_ubus('set_manual', req.args ?? {}));
+				return 0;
+			},
+			args: {
+				ip: '',
+				up_kbps: 0,
+				down_kbps: 0,
+				duration_sec: 0,
+				comment: ''
+			}
+		},
+		release: {
+			call: function(req) {
+				req.reply(ctrl.handle_ubus('release', req.args ?? {}));
+				return 0;
+			},
+			args: {
+				ip: ''
+			}
+		},
+		get_logs: {
+			call: function(req) {
+				req.reply(ctrl.handle_ubus('get_logs', req.args ?? {}));
+				return 0;
+			},
+			args: {
+				limit: 0,
+				offset: 0,
+				type: '',
+				ip: ''
+			}
+		},
+		clear_logs: {
+			call: function(req) {
+				req.reply(ctrl.handle_ubus('clear_logs', req.args ?? {}));
+				return 0;
+			},
+			args: {}
+		},
+		reload: {
+			call: function(req) {
+				let res = ctrl.handle_ubus('reload', req.args ?? {});
+				sync_timer();
+				req.reply(res);
+				return 0;
+			},
+			args: {}
+		}
+	});
+
+	if (!ubus_obj) {
+		sys.log_syslog('err', 'ipratelimitd: failed to publish ubus object ipratelimit');
+		do_shutdown();
+		uloop.done();
+		exit(1);
+	}
+
+	let sig_handles = [];
+	if (type(uloop.signal) == 'function') {
+		push(sig_handles, uloop.signal('SIGTERM', do_shutdown));
+		push(sig_handles, uloop.signal('SIGINT', do_shutdown));
+		push(sig_handles, uloop.signal('SIGHUP', do_reload));
+	} else {
+		signal('SIGTERM', do_shutdown);
+		signal('SIGINT', do_shutdown);
+		signal('SIGHUP', do_reload);
+	}
+
+	sync_timer();
+	uloop.run();
+
+	for (let sh in sig_handles) {
+		if (sh && type(sh.delete) == 'function')
+			sh.delete();
+	}
+	do_shutdown();
+	uloop.done();
+}
+
+if (!is_lib_only())
+	run_daemon();
