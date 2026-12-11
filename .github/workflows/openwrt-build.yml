@@ -68,7 +68,7 @@ jobs:
           git clone --depth 1 https://github.com/Openwrt-Passwall/openwrt-passwall-packages.git openwrt-passwall-packages
           git clone --depth 1 https://github.com/Openwrt-Passwall/openwrt-passwall.git openwrt-passwall
           git clone --depth 1 https://github.com/vernesong/OpenClash.git OpenClash
-          cp -rf "${GITHUB_WORKSPACE}/package/luci-app-ip-qos" "${GITHUB_WORKSPACE}/build_dir/package/luci-app-ip-qos"
+          
 
       - name: Update and Install Feeds
         run: |
@@ -122,7 +122,7 @@ jobs:
           CONFIG_PACKAGE_luci-app-openclash=y
           CONFIG_PACKAGE_luci-app-ttyd=y
           CONFIG_PACKAGE_luci-app-sqm=y
-          CONFIG_PACKAGE_luci-app-ip-qos=y
+          
           EOF
 
       - name: Customize Network (DHCP)
